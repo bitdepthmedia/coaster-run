@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121119"><title>Coaster Run · Old Park Arcade</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect rx='6' width='32' height='32' fill='%23ff923c'/%3E%3Ctext x='5' y='25' font-size='25'%3E₿%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="./assets/arcade.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="bar"><div class="brand"><span class="beer" aria-hidden="true">🍺</span><span>OLD PARK ARCADE</span></div><nav><button id="rules">House rules</button><button class="sound" id="sound" aria-label="Mute sound" title="Mute sound"></button></nav></div></header>
+<main>
+<section class="intro"><div><h1>COASTER RUN</h1><p id="tagline">Slide a Bitcoin coaster down the bar. Land on the rings to stack sats.</p></div>
+<div class="setup"><div class="modes" aria-label="Level"><button id="classic" aria-pressed="true">Slide</button><button id="advanced" aria-pressed="false">Advanced flip</button></div><div class="modes" aria-label="Players"><button id="solo" aria-pressed="true">1 Player</button><button id="duo" aria-pressed="false">2 Players</button></div></div></section>
+<div class="layout">
+<section class="cabinet" aria-label="Game table">
+<div class="hud"><span><i></i><b id="hud-player">PLAYER 1</b></span><span id="round">SLIDE 01 / 05</span></div>
+<div class="scene"><img class="art" src="assets/room.webp" alt=""><img id="sprite-sheet" hidden src="assets/regulars.webp" alt=""><img id="reactions" hidden src="assets/reactions.webp" alt=""><img id="cat-art" hidden src="assets/cat.webp" alt=""><img id="props" hidden src="assets/bar-top.webp" alt=""><canvas id="cast-stage" aria-label="The five Old Park regulars react around the bar."></canvas><canvas id="table" aria-label="A Bitcoin coaster in front of the active regular and scoring rings across the bar"></canvas><div id="cat-warning" hidden aria-hidden="true"></div><div id="beer-event" role="status" hidden></div><div class="result" id="result" hidden></div><div id="ceremony" hidden role="status"><div id="confetti" aria-hidden="true"></div><div class="award"><div id="winner-display"><div class="award-top" id="award-title"></div><div id="award-faces"></div></div><h2 id="game-over">Game Over</h2><div class="award-summary"><strong id="champ"></strong><div id="final-scores"></div></div></div></div></div>
+<section id="picker" class="picker" aria-labelledby="pick-title">
+<div class="pick-head"><h2 id="pick-title">Pick your regular</h2><div id="seats" hidden aria-label="Choose for player"><button id="seat-1" aria-pressed="true">P1</button><button id="seat-2" aria-pressed="false">P2</button></div></div>
+<div id="choices" class="choices"></div></section>
+<div class="controls"><div class="meter-stack"><div class="meter-wrap"><label id="power-label">POWER</label><div class="meter" id="meter" role="meter" aria-labelledby="power-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="guide" title="Bullseye distance"></div></div></div><div id="loft-row" class="meter-wrap" hidden><label id="loft-label">HEIGHT</label><div id="loft-meter" class="meter" role="meter" aria-labelledby="loft-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="loft-guide" title="Bullseye height"></div></div></div></div><button id="action" class="action">Start game <span aria-hidden="true">▸</span></button></div>
+<div id="message" class="message" role="status">Five slides. Aim for the mint bullseye.</div>
+</section>
+<aside>
+<section class="panel"><h2><span class="pixel-icon" data-icon="trophy"></span>Scoreboard</h2>
+<div class="score-group"><div class="caption" id="score-label">Player 1</div><div class="points"><span id="score">0</span> <small>sats</small></div></div>
+<div class="other-score" id="other" hidden><span class="caption" id="other-label"></span><strong id="other-total"></strong></div>
+<div class="stat" id="streak-line" hidden><span>Bullseye streak</span><strong id="streak"></strong></div><div class="stat best"><span>Personal best</span><strong id="best">0 sats</strong></div>
+</section>
+<section class="panel"><h2><span class="bitcoin-icon" aria-hidden="true">₿</span>Bitcoin network</h2>
+<div class="source"><span class="signal"></span><span id="network-status">Connecting</span><a href="https://mempool.space/" target="_blank" rel="noreferrer">mempool.space ↗</a></div>
+<div class="stat"><span>Block height</span><strong id="height">—</strong></div><div class="stat"><span>Priority fee</span><strong id="fee">—</strong></div><div class="stat"><span>Bullseye bonus</span><strong id="bonus">—</strong></div>
+</section></aside></div>
+</main>
+<dialog id="help"><div class="dialog-title"><h2>House rules</h2><button id="close" aria-label="Close house rules">×</button></div><p>Pick a regular from the portraits or tap someone at the bar. In a two-player match, assign a different regular to each seat. Your coaster slides from your seat toward the rings.</p><p>Each player gets five slides. Play solo for a personal best, or pass the device after each slide. Highest score wins.</p>
+<ol><li><b>Slide.</b> Tap the bar or press Space to start charging. Press again when the needle reaches the distance marker. The dotted coaster shows where a clean shot would land.</li><li><b>Advanced flip.</b> Lock the distance first, then tap at the height marker to flip. A higher arc carries the chip deeper and can clear the cat.</li><li><b>Watch the cat.</b> A meow and a CAT marker at the edge warn you which side it will enter from. It can knock a low shot off course. Let it pass or flip over it.</li><li><b>Mind the drinks.</b> In Advanced flip, missing both markers by over 20 percentage points can bounce the chip into a pint for zero sats. In Slide, a spectator tips a beer during one random round each match. Cross the puddle and the chip slows, or wait for it to dry. A newly observed Bitcoin block calls for a toast and a spill in the next fresh Slide round.</li><li><b>Stack sats.</b> The outer ring earns 25, the middle 50, and the bullseye 100 plus the block fee bonus. On your own consecutive bullseyes, the whole award doubles, then triples, up to 5×. Any other landing resets your streak.</li></ol>
+<p>Two players alternate every shot. Mint rings belong to P1 and violet rings to P2. Press Enter or Return for the next shot. In two-player play, pass the device first, then press Enter or tap ready. The cat and spill clock starts when the next player is ready.</p>
+<p>The latest Bitcoin block sets the five target positions. Each sat/vB of priority fee adds 5 bonus sats, up to 100. Both players get the same conditions for the whole match. Offline games use a practice layout.</p><p class="caption">Sats are arcade points. A tied match is a draw.</p>
+<details><summary>The photo behind the bar</summary><img src="assets/bar-photo.jpg" loading="lazy" alt="The original photo of the five friends at The Old Park Bar"></details></dialog>
+<script type="module" src="game.js"></script></body></html>

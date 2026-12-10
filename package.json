@@ -1,0 +1,8 @@
+{
+  "name": "old-park-coaster-run",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs"
+  }
+}
