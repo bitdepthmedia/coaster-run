@@ -135,3 +135,16 @@ export function scoreLanding(landing, target, bonus, previousStreak) {
   return {streak,points,near:ring===1,
     name:['Bullseye!','So close!','Outer ring!'][ring]??'Off target'};
 }
+
+export function planShot(lane, round, power, loft, age) {
+  const duration=loft===null?850:760+loft*580;
+  const {hit,wet}=findShotContacts(lane,round,power,loft,age,duration,round.spill);
+  const glass=hit?null:beerGlassFor(round,power,loft,boardPoint(lane,power).x);
+  return {loft,duration,hit,wet,glass};
+}
+
+export function settleShot(lane, round, power, shot, fee, streak) {
+  if(shot.glass!==null)return {points:0,streak:0,near:false,name:'In the beer!'};
+  const landing=shotPoint(lane,power,shot.loft,round.loft,1,shot.hit,shot.wet);
+  return scoreLanding(landing,round.goal,bonusFor(fee),streak);
+}

@@ -2,6 +2,8 @@
 
 A one- or two-player Bitcoin coaster game set at the Old Park Bar. Download [Coaster Run.html](https://github.com/bitdepthmedia/coaster-run/raw/refs/heads/main/Coaster%20Run.html) and open it in a browser to play. All art, fonts, rules and gameplay are embedded. The optional live feed contacts mempool.space.
 
+To play a friend online, open [Ol Park on Oora](https://oora.app/play/ol-park), select **Play online**, and create a match. Copy the invite link and send it to your friend. Once they join, start the match and take five shots each. Keep your tab open to keep your seat. You can refresh the tab to reconnect to the same match.
+
 To serve it to a laptop and phones on the same Wi-Fi, run:
 
 ```sh

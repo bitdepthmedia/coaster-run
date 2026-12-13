@@ -20,7 +20,7 @@ class GameHandler(SimpleHTTPRequestHandler):
         # module from an earlier game cannot be paired with a newer end screen.
         if route in ("/", "/index.html"):
             return str(ROOT / "Coaster Run.html")
-        if route in ("/game.js", "/engine.js", "/cast.js", "/sound.js"):
+        if route in ("/game.js", "/engine.js", "/cast.js", "/sound.js", "/feed.js", "/online.js"):
             return str(ROOT / "src" / route[1:])
         return super().translate_path(path)
 

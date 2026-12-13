@@ -48,3 +48,12 @@
 @media(max-width:720px){
   .result{font-size:10px}
 }
+:where(.online-match){margin:0 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.online-room,.online-invite,.online-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.online-room{justify-content:space-between}
+.online-room p{margin:0;flex:1 1 170px;color:var(--ink);font-size:.79rem}
+.online-tools button,.online-invite button{min-height:44px;padding:0 11px;border:1px solid var(--line);border-radius:6px}
+.online-tools button:hover,.online-invite button:hover{background:var(--line)}
+#online-open,#online-copy{border-color:var(--mint);color:var(--mint)}
+.online-invite{margin-top:9px;color:var(--sub);font-size:.72rem}
+.online-invite input{min-width:0;flex:1 1 155px;padding:9px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:5px;font:inherit}

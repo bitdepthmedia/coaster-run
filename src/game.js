@@ -1,6 +1,8 @@
 import {makeCast, regulars} from './cast.js';
 import {makeSound} from './sound.js';
-import {SLIDES, PRACTICE, bonusFor, RINGS, CAT_SCALE, makeMatchRounds, laneFor, boardPoint, catAt, catWarningAt, shotPoint, findShotContacts, beerGlassFor, spillAt, scoreLanding} from './engine.js';
+import {SLIDES, PRACTICE, bonusFor, RINGS, CAT_SCALE, makeMatchRounds, laneFor, boardPoint, catAt, catWarningAt, shotPoint, spillAt, planShot, settleShot} from './engine.js';
+import {readTable} from './feed.js';
+import {makeOnline} from './online.js';
 const el = id => document.getElementById(id);
 const canvas = el('table'), ctx = canvas.getContext('2d');
 const segments = Array.from({length:20}, () => el('meter').appendChild(document.createElement('i')));
@@ -21,7 +23,7 @@ const newRounds=()=>makeMatchRounds(table.hash);
 const handName=p=>'P'+(p+1)+' · '+playerName(p);
 let power = 0, startTime = 0, pausedAt = null, frame = 0, lastMessage = '';
 let best = 0;
-try { best = Number(localStorage.getItem('oldpark-best')) || 0; } catch {}
+let onlineView=null, savedMatch=0;
 const player = () => turn % mode;
 const slide = () => Math.floor(turn / mode);
 const target = () => round().goal;
@@ -30,12 +32,19 @@ const sound=makeSound(el('sound'));
 const cast=makeCast(el('cast-stage'), el('sprite-sheet'), el('props'), pick);
 function pick(index) {
   if(!['lobby','finished'].includes(phase)) return;
+  if(online.active && online.locked && !online.state)return;
+  if(online.active && online.state){
+    if(online.state.stage==='lobby' && online.state.regulars[1-seat]!==index){
+      sound.unlock();sound.cue('pick');online.send('pick',{regular:index});
+    }
+    return;
+  }
   if(phase==='finished')setMode(mode);
   const other=1-seat;
   if(selected[other]===index)selected[other]=selected[seat];
   selected[seat]=index;
   sound.unlock();sound.cue('pick');
-  if(mode===2 && seat===0)seat=1;
+  if(mode===2 && seat===0 && !online.active)seat=1;
   render();
 }
 function chooseSeat(index) {
@@ -53,54 +62,53 @@ function meter() {
   el('meter').setAttribute('aria-valuenow',String(Math.round(power*100)));
 }
 function refreshNetwork() {
-  const shown = phase==='lobby' ? feed : table;
-  el('network-status').textContent=shown.live ? (phase==='lobby'?'Live':'Match seed') : 'Practice';
+  const frozen=phase!=='lobby' || online.state;
+  const shown=frozen?table:feed;
+  el('network-status').textContent=shown.live ? (frozen?'Match seed':'Live') : 'Practice';
   document.querySelector('.signal').classList.toggle('live',shown.live);
   el('height').textContent=shown.live?'#'+bars.format(shown.height):'Practice';
   el('fee').textContent=shown.live?shown.fee+' sat/vB':'—';
   el('bonus').textContent='+'+bonusFor(shown.fee)+' sats';
 }
 async function fetchNetwork() {
-  const controller = new AbortController();
-  const timer = setTimeout(()=>controller.abort(),6500);
   try {
-    const [blocks,fees]=await Promise.all(['/api/blocks','/api/v1/fees/recommended'].map(async path=>{
-      const r=await fetch('https://mempool.space'+path,{signal:controller.signal,cache:'no-store'});
-      if(!r.ok) throw Error('feed');return r.json();
-    }));
-    const block=blocks[0];
-    if(!Number.isSafeInteger(block?.height)||!/^[a-f\d]{64}$/i.test(block.id)||!Number.isFinite(fees.fastestFee)||fees.fastestFee<0) throw Error('invalid data');
+    feed=await readTable(AbortSignal.timeout(6500));
     // The first read establishes a baseline. A repeated, older or recovered
     // sample cannot re-announce a block the arcade has already seen.
-    if(highestTip!==null && block.height>highestTip && !advanced)toastHeight=block.height;
-    highestTip=Math.max(highestTip??block.height,block.height);
-    feed={height:block.height,hash:block.id,fee:fees.fastestFee,live:true};
-  } catch { feed=PRACTICE; } finally {clearTimeout(timer);}
-  if(phase==='lobby' && table.hash!==feed.hash){table=feed;rounds=newRounds();}else if(phase==='lobby')table=feed;
+    if(highestTip!==null && feed.height>highestTip && !advanced && !online.active)toastHeight=feed.height;
+    highestTip=Math.max(highestTip??feed.height,feed.height);
+  } catch { feed=PRACTICE; }
+  if(phase==='lobby' && !online.state){
+    const changed=table.hash!==feed.hash;table=feed;
+    if(changed)rounds=newRounds();
+  }
   refreshNetwork();if(phase==='lobby') render();
 }
 function render() {
   const p=player();
   const setup=phase==='lobby'||phase==='finished';
+  const remote=online.active, room=online.state, canStart=room?.seat===0 && online.bothHere() && online.connected;
+  const choosingAlone=remote && room?.regulars[1]==null;
   document.querySelector('main').classList.toggle('in-game',phase!=='lobby');
   const duelOver=phase==='finished' && mode===2;
   const winner=totals[0]===totals[1]?null:totals[0]>totals[1]?0:1;
   const displayPlayer=duelOver && winner!==null ? winner:p;
+  const scorePlayer=remote?seat:displayPlayer;
   const team=teamColors[displayPlayer];
   document.querySelector('.cabinet').style.setProperty('--team',team);
   el('picker').hidden=!setup || duelOver;
-  el('seats').hidden=mode===1;
+  el('seats').hidden=mode===1 || remote;
   el('seat-1').setAttribute('aria-pressed',seat===0);
   el('seat-2').setAttribute('aria-pressed',seat===1);
   el('classic').setAttribute('aria-pressed',!advanced);el('advanced').setAttribute('aria-pressed',advanced);
-  el('classic').disabled=el('advanced').disabled=!setup;
+  el('classic').disabled=el('advanced').disabled=!setup || remote && online.locked;
   el('loft-row').hidden=!advanced;
   el('power-label').textContent=advanced?'DISTANCE':'POWER';
   el('meter').dataset.active=phase==='charging';el('loft-meter').dataset.active=phase==='height';
   el('meter').dataset.locked=phase==='height';
   el('loft-guide').style.left='calc(3px + (100% - 6px) * '+round().loft+')';
-  el('streak-line').hidden=!streaks[displayPlayer];el('streak').textContent=streaks[displayPlayer]+'×';
-  cast.update({phase,mode,player:displayPlayer,seat,selected,points,power,near,turn,team,offset:round().offset});
+  el('streak-line').hidden=!streaks[scorePlayer];el('streak').textContent=streaks[scorePlayer]+'×';
+  cast.update({phase,mode:choosingAlone?1:mode,player:displayPlayer,seat,selected,points,power,near,turn,team,offset:round().offset});
   canvas.parentElement.classList.toggle('playable',['ready','charging','height'].includes(phase));
   const gameOver=phase==='finished';
   el('ceremony').hidden=!gameOver;
@@ -108,29 +116,50 @@ function render() {
   document.querySelector('.meter-stack').hidden=gameOver;
   if(gameOver)el('result').hidden=true;
   el('tagline').textContent=advanced?'Lock the distance, set the height, and flip your chip into the ring.':'Slide a Bitcoin coaster down the bar. Land on the rings to stack sats.';
-  el('solo').setAttribute('aria-pressed',mode===1);el('duo').setAttribute('aria-pressed',mode===2);
-  el('solo').disabled=el('duo').disabled=!['lobby','finished'].includes(phase);
+  el('solo').setAttribute('aria-pressed',!remote && mode===1);el('duo').setAttribute('aria-pressed',!remote && mode===2);
+  el('online').setAttribute('aria-pressed',remote);
+  el('solo').disabled=el('duo').disabled=remote || !setup;
+  el('online').disabled=!remote && !setup;
   el('hud-player').textContent=phase==='finished'?'GAME OVER':handName(p).toUpperCase();
   const handoff=phase==='ready' && mode===2;
   el('result').classList.toggle('handoff',handoff);
   if(handoff){el('result').textContent=handName(p)+' · Your shot';el('result').hidden=false;}
   if(phase==='charging')el('result').hidden=true;
   el('round').textContent=(advanced?'FLIP 0':'SLIDE 0')+(slide()+1)+' / 05';
-  el('score-label').textContent=handName(displayPlayer);el('score').textContent=bars.format(totals[displayPlayer]);
-  el('other').hidden=mode!==2;el('other-label').textContent=handName(1-displayPlayer);el('other-total').textContent=totals[1-displayPlayer]+' sats';
+  el('score-label').textContent=handName(scorePlayer);el('score').textContent=bars.format(totals[scorePlayer]);
+  el('other').hidden=mode!==2 || choosingAlone;el('other-label').textContent=handName(1-scorePlayer);el('other-total').textContent=totals[1-scorePlayer]+' sats';
   el('best').textContent=bars.format(best)+' sats';
   let action=buttons[phase];
   if(advanced && phase==='ready')action='Charge flip';
   if(advanced && phase==='charging')action='Lock distance';
   if(phase==='result' && mode===2)action='P'+(2-p)+' ready';
   if(duelOver)action='Rematch';
-  el('action').textContent=action+(phase==='flying'?'':' ▸');el('action').disabled=phase==='flying';
   const status={lobby:mode===2?'Choose a regular for each player, then start.':'Choose your regular, then start.',
     ready:handName(p)+' is up. Tap the bar or press Space to charge.',
     charging:advanced?'Lock the distance at the marker.':'Tap again at the marker to slide.',
     height:'Distance locked. Tap at the height marker to flip.',flying:'Watch the landing…',result:lastMessage,finished:lastMessage};
+  let disabled=phase==='flying', message=status[phase];
+  if(remote){
+    if(phase==='lobby'){
+      action=room?.seat===1?'Waiting for host':'Start match';
+      disabled=!canStart;
+      message=!room?'Open a match to play online.':room.seat===0?
+        'Choose your regular, then start the match.':'Choose your regular while the host gets ready.';
+    }
+    if(phase==='online-wait'){
+      action=online.ended?'Match ended':online.bothHere()?'Opponent’s turn':'Waiting for friend';
+      disabled=true;message=lastMessage || 'The next shot starts when both players are connected.';
+    }
+    if(phase==='online-send'){action='Sending shot…';disabled=true;message='Waiting for the match to confirm your shot.';}
+    if(phase==='ready')message='Your shot. '+(lastMessage||'Tap the bar or press Space to charge.');
+    if(duelOver){
+      action=room?.seat===1?'Waiting for rematch':'Rematch';
+      disabled=!canStart;
+    }
+  }
+  el('action').textContent=action+(disabled?'':' ▸');el('action').disabled=disabled;
   el('table').setAttribute('aria-label',handName(p)+' · '+(p===0?'mint':'violet')+' target rings');
-  el('message').textContent=status[phase];
+  el('message').textContent=message;
   el('guide').style.left='calc(3px + (100% - 6px) * '+target()+')';
   refreshNetwork();meter();draw();
 }
@@ -244,9 +273,9 @@ function clearShot() {
   turnAt=performance.now();el('result').hidden=true;el('beer-event').hidden=true;
   warnedCycle=null;el('cat-warning').hidden=true;
   spillStarted=false;spiller=null;cast.spill(null);
-  if(phase==='ready' && !advanced){
+  if(!advanced && (phase==='ready' || phase==='flying' && online.active)){
     const plan=round().beer;
-    if(player()===0){
+    if(player()===0 && !online.active){
       round().spill=plan.accidental || toastHeight!==null?{...plan,block:toastHeight}:null;
       toastHeight=null;
     }
@@ -266,6 +295,59 @@ function chooseMode(n){sound.unlock();sound.cue('pick');setMode(n);}
 el('solo').onclick=()=>chooseMode(1);el('duo').onclick=()=>chooseMode(2);
 function chooseLevel(flip){advanced=flip;chooseMode(mode);}
 el('classic').onclick=()=>chooseLevel(false);el('advanced').onclick=()=>chooseLevel(true);
+
+function recordBest(score, matchBest=score) {
+  best=Math.max(best,matchBest);
+  if(online.available){
+    if(parent!==window)parent.postMessage({type:'oora:score',score},location.origin);
+  }else{
+    try { localStorage.setItem('oldpark-best',String(best)); } catch {}
+  }
+}
+
+function turnPhase() {
+  return onlineView.stage==='playing' && online.bothHere() && online.connected && player()===seat?'ready':'online-wait';
+}
+
+function showOnlineTurn() {
+  const state=onlineView;
+  totals=state.totals.slice();streaks=state.streaks.slice();
+  turn=Math.min(state.next,SLIDES*2-1);
+  const last=state.last;
+  lastMessage=last?handName(last.turn%2)+' · '+last.result.name+' +'+last.result.points+' sats.':'';
+  phase=turnPhase();clearShot();
+  if(state.next===SLIDES*2){
+    phase='finished';
+    if(savedMatch!==state.match){savedMatch=state.match;recordBest(totals[seat]);}
+    ceremony();
+  }
+  render();schedule();
+}
+
+function updateOnline(replay) {
+  const previous=onlineView, state=onlineView=online.state;
+  if(!online.active){savedMatch=0;setMode(1);return;}
+  if(!state){
+    if(mode!==2)setMode(2);else render();
+    return;
+  }
+  seat=state.seat;advanced=state.advanced;table=state.table;rounds=state.rounds;
+  selected[0]=state.regulars[0];selected[1]=state.regulars[1]??(selected[0]===3?0:3);
+  if(state.stage==='lobby'){render();return;}
+  if(replay && pausedAt===null && !document.hidden && state.last){
+    const {turn:shotTurn,age,power:shotPower,flight:shotFlight}=state.last;
+    turn=shotTurn;phase='flying';clearShot();power=shotPower;loft=shotFlight.loft??0;
+    const now=performance.now();turnAt=now-age;
+    animateShot(now,shotFlight);render();schedule();
+    return;
+  }
+  const advancedTurn=!previous || previous.match!==state.match || previous.next!==state.next;
+  const waitingChanged=(phase==='online-wait')!==(turnPhase()==='online-wait');
+  const resetWithoutReplay=phase!=='flying' && phase!=='finished' &&
+    (phase==='lobby' || waitingChanged || phase==='online-send' && online.error);
+  if(advancedTurn || resetWithoutReplay)showOnlineTurn();
+  else render();
+}
 
 function ceremony() {
   const winner=totals[0]===totals[1]?null:totals[0]>totals[1]?0:1;
@@ -291,9 +373,13 @@ function ceremony() {
   sound.cue(winner===null?'draw':'champion');lastMessage=el('champ').textContent+' '+el('final-scores').textContent;
 }
 function finishShot(now) {
+  if(online.active){
+    const { near,points }=onlineView.last.result;
+    if(flight.glass===null)sound.cue(near?'close':'land',points);
+    showOnlineTurn();return;
+  }
   const p=player();
-  const shot=flight.glass!==null?{points:0,streak:0,near:false,name:'In the beer!'}:
-    scoreLanding(currentPuck(),target(),bonusFor(table.fee),streaks[p]);
+  const shot=settleShot(lane(),round(),power,flight,table.fee,streaks[p]);
   el('beer-event').hidden=true;cast.spill(null);
   el('cat-warning').hidden=true;
   streaks[p]=shot.streak;points=shot.points;near=shot.near;totals[p]+=points;
@@ -301,7 +387,7 @@ function finishShot(now) {
   el('result').hidden=false;
   if(flight.glass===null)sound.cue(near?'close':'land',points);
   if(turn+1===SLIDES*mode){
-    phase='finished';best=Math.max(best,...totals);try{localStorage.setItem('oldpark-best',String(best));}catch{}
+    phase='finished';recordBest(totals[0],Math.max(...totals));
     if(mode===2)ceremony();
     else {
       lastMessage='Final score: '+bars.format(totals[0])+' sats.';
@@ -317,14 +403,16 @@ function finishShot(now) {
 function advance() {
   turn++;phase='ready';clearShot();sound.cue('pick');render();
 }
-function launch(now) {
+function animateShot(now,shot) {
   phase='flying';startTime=now;flightT=0;
-  const height=advanced?loft:null,duration=advanced?760+loft*580:850;
-  const track=lane();
-  const contacts=findShotContacts(track,round(),power,height,now-turnAt,duration,advanced?null:round().spill);
-  const glass=contacts.hit?null:beerGlassFor(round(),power,height,boardPoint(track,power).x);
-  flight={loft:height,duration,...contacts,glass,glassProgress:0,bumped:false,slowed:false,clinked:false};
+  flight={...shot,glassProgress:0,bumped:false,slowed:false,clinked:false};
   sound.cue('slide');
+}
+function launch(now) {
+  const height=advanced?loft:null,age=now-turnAt;
+  if(online.active){
+    if(online.send('shot',{match:onlineView.match,turn,power,loft:height,age}))phase='online-send';
+  }else animateShot(now,planShot(lane(),round(),power,height,age));
 }
 function readMeter(now) {
   const cycle=(Math.max(0,now-startTime)/(phase==='height'?1080:1450))%2;
@@ -379,10 +467,11 @@ function schedule(){
   if(!frame && pausedAt===null && ['ready','charging','height','flying'].includes(phase))frame=requestAnimationFrame(tick);
 }
 function act(){
-  if(pausedAt!==null)return;
+  if(pausedAt!==null || el('action').disabled)return;
   sound.unlock();const now=performance.now();
   switch(phase){
     case 'lobby':case 'finished':
+      if(online.active){online.send('start',{match:onlineView.match});return;}
       sound.cue('start');turn=0;totals=[0,0];streaks=[0,0];table=feed;rounds=newRounds();phase='ready';clearShot();
       render();document.querySelector('.cabinet').scrollIntoView({block:'nearest',behavior:'instant'});schedule();return;
     case 'result':advance();schedule();return;
@@ -410,8 +499,8 @@ for(const control of [el('action'),canvas.parentElement]){
 }
 document.addEventListener('keydown',e=>{
   const enter=e.key==='Enter' && (phase==='result' || e.target===el('action'));
-  if((!enter && e.code!=='Space')||el('help').open||e.altKey||e.metaKey||e.ctrlKey)return;
-  if(e.target.closest('button,a,summary')&&e.target!==el('action'))return;
+  if((!enter && e.code!=='Space')||el('action').disabled||el('help').open||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.target.closest('button,a,summary,input')&&e.target!==el('action'))return;
   e.preventDefault();if(!e.repeat)act();
 });
 function pauseCheck(){
@@ -423,5 +512,9 @@ function pauseCheck(){
 el('rules').onclick=()=>{el('help').showModal();pauseCheck();};
 el('close').onclick=()=>el('help').close();el('help').addEventListener('close',pauseCheck);
 document.addEventListener('visibilitychange',pauseCheck);
+const online=makeOnline(updateOnline,()=>({advanced,regular:selected[seat]}));
+el('online').onclick=()=>{if(!online.active){sound.unlock();setMode(2);online.enter();}};
+try { if(!online.available)best=Number(localStorage.getItem('oldpark-best'))||0; } catch {}
+online.init();
 new ResizeObserver(()=>draw()).observe(canvas);render();fetchNetwork();
 setInterval(()=>{if(!document.hidden)fetchNetwork();},60000);
